@@ -21,6 +21,19 @@ class GalleryVM extends ChangeNotifier {
   bool get isEmpty =>
       !_busy && _error == null && _room != null && _artworks.isEmpty;
 
+  // replaced (never edited in place) so the view cannot change it
+  Set<int> _savedIds = const {};
+  Set<int> get savedIds => _savedIds;
+
+  bool isSaved(int id) => _savedIds.contains(id);
+
+  void toggleSaved(Artwork artwork) {
+    final updated = Set<int>.from(_savedIds);
+    if (!updated.remove(artwork.id)) updated.add(artwork.id);
+    _savedIds = Set.unmodifiable(updated);
+    notifyListeners();
+  }
+
   // ignores a slow response if the person already picked another room
   int _requestId = 0;
 

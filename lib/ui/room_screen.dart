@@ -1,11 +1,24 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../models.dart';
 import '../viewmodels/gallery_vm.dart';
+import 'artwork_screen.dart';
 
-/// Placeholder room: still the plain list from Checkpoint 1.
-/// Replaced by the draggable wall in the next checkpoint.
+// tile shapes cycle so the wall feels hand hung, not like a grid
+const List<Size> _tileSizes = [
+  Size(150, 190),
+  Size(190, 150),
+  Size(160, 160),
+  Size(140, 200),
+];
+
+// every tile sits in a cell big enough for the largest shape plus a gap
+const double _cellW = 190 + 28;
+const double _cellH = 200 + 28;
+
 class RoomScreen extends StatelessWidget {
   final Room room;
 
@@ -19,13 +32,13 @@ class RoomScreen extends StatelessWidget {
         backgroundColor: Colors.white,
         scrolledUnderElevation: 0,
       ),
-      body: const _ArtworkList(),
+      body: const _RoomBody(),
     );
   }
 }
 
-class _ArtworkList extends StatelessWidget {
-  const _ArtworkList();
+class _RoomBody extends StatelessWidget {
+  const _RoomBody();
 
   @override
   Widget build(BuildContext context) {
@@ -50,34 +63,174 @@ class _ArtworkList extends StatelessWidget {
       return const Center(child: Text('No artworks found in this room.'));
     }
 
-    return ListView.separated(
-      itemCount: vm.artworks.length,
-      separatorBuilder: (_, _) => const Divider(height: 0),
-      itemBuilder: (_, i) {
-        final a = vm.artworks[i];
-        return ListTile(
-          leading: ClipRRect(
-            borderRadius: BorderRadius.circular(4),
-            child: Image.network(
-              a.imageUrl(width: 200),
-              width: 56,
-              height: 56,
-              fit: BoxFit.cover,
-              errorBuilder: (_, _, _) => const SizedBox(
-                width: 56,
-                height: 56,
-                child: Icon(Icons.image_not_supported),
-              ),
+    return _Wall(artworks: vm.artworks);
+  }
+}
+
+/// a wall you move around in drag to pan, pinch to zoom
+class _Wall extends StatefulWidget {
+  final List<Artwork> artworks;
+
+  const _Wall({required this.artworks});
+
+  @override
+  State<_Wall> createState() => _WallState();
+}
+
+class _WallState extends State<_Wall> {
+  final TransformationController _controller = TransformationController();
+  bool _centered = false;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final count = widget.artworks.length;
+    final columns = math.max(1, math.sqrt(count).ceil());
+    final rows = (count / columns).ceil();
+
+    // odd columns hang half a cell lower
+    final wallW = columns * _cellW;
+    final wallH = rows * _cellH + _cellH / 2;
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // start with the middle of the wall on screen, once
+        if (!_centered) {
+          _centered = true;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted) return;
+            final dx = (constraints.maxWidth - wallW) / 2;
+            final dy = (constraints.maxHeight - wallH) / 2;
+            _controller.value = Matrix4.translationValues(dx, dy, 0);
+          });
+        }
+
+        return InteractiveViewer(
+          transformationController: _controller,
+          constrained: false,
+          minScale: 0.5,
+          maxScale: 2.5,
+          boundaryMargin: const EdgeInsets.all(120),
+          child: SizedBox(
+            width: wallW,
+            height: wallH,
+            child: Stack(
+              children: [
+                for (var i = 0; i < count; i++)
+                  _positioned(i, columns),
+              ],
             ),
-          ),
-          title: Text(a.title, maxLines: 2, overflow: TextOverflow.ellipsis),
-          subtitle: Text(
-            '${a.artist} · ${a.date}',
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
           ),
         );
       },
+    );
+  }
+
+  Widget _positioned(int i, int columns) {
+    final size = _tileSizes[i % _tileSizes.length];
+    final col = i % columns;
+    final row = i ~/ columns;
+    final stagger = col.isOdd ? _cellH / 2 : 0.0;
+
+    return Positioned(
+      left: col * _cellW + (_cellW - size.width) / 2,
+      top: row * _cellH + stagger + (_cellH - size.height) / 2,
+      child: _Tile(artwork: widget.artworks[i], size: size),
+    );
+  }
+}
+
+class _Tile extends StatelessWidget {
+  final Artwork artwork;
+  final Size size;
+
+  const _Tile({required this.artwork, required this.size});
+
+  @override
+  Widget build(BuildContext context) {
+    // only this tile rebuilds when its saved state changes
+    final saved =
+        context.select<GalleryVM, bool>((vm) => vm.isSaved(artwork.id));
+
+    void open() {
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => ArtworkScreen(artwork: artwork),
+        ),
+      );
+    }
+
+    void toggleSaved() {
+      HapticFeedback.mediumImpact();
+      context.read<GalleryVM>().toggleSaved(artwork);
+    }
+
+    // Semantics onTap and onLongPress let a screen reader use both gestures
+    return Semantics(
+      button: true,
+      label: '${artwork.title}, ${artwork.artist}',
+      value: saved ? 'Saved' : null,
+      hint: 'Long press to save',
+      onTap: open,
+      onLongPress: toggleSaved,
+      excludeSemantics: true,
+      child: GestureDetector(
+        onTap: open,
+        onLongPress: toggleSaved,
+        child: SizedBox(
+          width: size.width,
+          height: size.height,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              Hero(
+                tag: 'artwork-${artwork.id}',
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(6),
+                  child: ColoredBox(
+                    color: const Color(0xFFF2F2F2),
+                    child: Image.network(
+                      artwork.imageUrl(width: 400),
+                      fit: BoxFit.cover,
+                      // fades in so images do not pop
+                      frameBuilder: (_, child, frame, _) => AnimatedOpacity(
+                        opacity: frame == null ? 0 : 1,
+                        duration: const Duration(milliseconds: 400),
+                        curve: Curves.easeOut,
+                        child: child,
+                      ),
+                      errorBuilder: (_, _, _) =>
+                          const Icon(Icons.image_not_supported),
+                    ),
+                  ),
+                ),
+              ),
+              if (saved)
+                Positioned(
+                  top: 6,
+                  right: 6,
+                  child: Container(
+                    padding: const EdgeInsets.all(4),
+                    decoration: const BoxDecoration(
+                      color: Colors.white,
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.favorite,
+                      size: 16,
+                      color: Colors.redAccent,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
