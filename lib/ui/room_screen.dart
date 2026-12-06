@@ -67,7 +67,7 @@ class _RoomBody extends StatelessWidget {
   }
 }
 
-/// a wall you move around in drag to pan, pinch to zoom
+/// a wall you move around in: drag to pan, pinch to zoom
 class _Wall extends StatefulWidget {
   final List<Artwork> artworks;
 
@@ -153,14 +153,21 @@ class _Tile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // only this tile rebuilds when its saved state changes
-    final saved =
-        context.select<GalleryVM, bool>((vm) => vm.isSaved(artwork.id));
-
     void open() {
+      final reduceMotion = MediaQuery.disableAnimationsOf(context);
+
+      // fade only so the hero carries the zoom and nothing slides in
       Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => ArtworkScreen(artwork: artwork),
+        PageRouteBuilder<void>(
+          transitionDuration:
+              reduceMotion ? Duration.zero : const Duration(milliseconds: 450),
+          reverseTransitionDuration:
+              reduceMotion ? Duration.zero : const Duration(milliseconds: 350),
+          pageBuilder: (_, _, _) => ArtworkScreen(artwork: artwork),
+          transitionsBuilder: (_, animation, _, child) => FadeTransition(
+            opacity: animation.drive(CurveTween(curve: Curves.easeOut)),
+            child: child,
+          ),
         ),
       );
     }
@@ -170,67 +177,73 @@ class _Tile extends StatelessWidget {
       context.read<GalleryVM>().toggleSaved(artwork);
     }
 
-    // Semantics onTap and onLongPress let a screen reader use both gestures
-    return Semantics(
-      button: true,
-      label: '${artwork.title}, ${artwork.artist}',
-      value: saved ? 'Saved' : null,
-      hint: 'Long press to save',
-      onTap: open,
-      onLongPress: toggleSaved,
-      excludeSemantics: true,
-      child: GestureDetector(
-        onTap: open,
-        onLongPress: toggleSaved,
-        child: SizedBox(
-          width: size.width,
-          height: size.height,
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              Hero(
-                tag: 'artwork-${artwork.id}',
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(6),
-                  child: ColoredBox(
-                    color: const Color(0xFFF2F2F2),
-                    child: Image.network(
-                      artwork.imageUrl(width: 400),
-                      fit: BoxFit.cover,
-                      // fades in so images do not pop
-                      frameBuilder: (_, child, frame, _) => AnimatedOpacity(
-                        opacity: frame == null ? 0 : 1,
-                        duration: const Duration(milliseconds: 400),
-                        curve: Curves.easeOut,
-                        child: child,
+    // only this tile rebuilds when its saved state changes
+    return Selector<GalleryVM, bool>(
+      selector: (_, vm) => vm.isSaved(artwork.id),
+      builder: (context, saved, _) {
+        // Semantics onTap and onLongPress let a screen reader use both gestures
+        return Semantics(
+          button: true,
+          label: '${artwork.title}, ${artwork.artist}',
+          value: saved ? 'Saved' : null,
+          hint: 'Long press to save',
+          onTap: open,
+          onLongPress: toggleSaved,
+          excludeSemantics: true,
+          child: GestureDetector(
+            onTap: open,
+            onLongPress: toggleSaved,
+            child: SizedBox(
+              width: size.width,
+              height: size.height,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  Hero(
+                    tag: 'artwork-${artwork.id}',
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(6),
+                      child: ColoredBox(
+                        color: const Color(0xFFF2F2F2),
+                        child: Image.network(
+                          artwork.imageUrl(width: 400),
+                          fit: BoxFit.cover,
+                          // fades in so images do not pop
+                          frameBuilder: (_, child, frame, _) => AnimatedOpacity(
+                            opacity: frame == null ? 0 : 1,
+                            duration: const Duration(milliseconds: 400),
+                            curve: Curves.easeOut,
+                            child: child,
+                          ),
+                          errorBuilder: (_, _, _) =>
+                              const Icon(Icons.image_not_supported),
+                        ),
                       ),
-                      errorBuilder: (_, _, _) =>
-                          const Icon(Icons.image_not_supported),
                     ),
                   ),
-                ),
+                  if (saved)
+                    Positioned(
+                      top: 6,
+                      right: 6,
+                      child: Container(
+                        padding: const EdgeInsets.all(4),
+                        decoration: const BoxDecoration(
+                          color: Colors.white,
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(
+                          Icons.favorite,
+                          size: 16,
+                          color: Colors.redAccent,
+                        ),
+                      ),
+                    ),
+                ],
               ),
-              if (saved)
-                Positioned(
-                  top: 6,
-                  right: 6,
-                  child: Container(
-                    padding: const EdgeInsets.all(4),
-                    decoration: const BoxDecoration(
-                      color: Colors.white,
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Icon(
-                      Icons.favorite,
-                      size: 16,
-                      color: Colors.redAccent,
-                    ),
-                  ),
-                ),
-            ],
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }

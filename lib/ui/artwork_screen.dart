@@ -1,45 +1,223 @@
+import 'dart:math' as math;
+import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
 
 import '../models.dart';
+import '../viewmodels/gallery_vm.dart';
 
-/// plain version for now
-class ArtworkScreen extends StatelessWidget {
+/// the artwork floats over a blurred, tinted copy of itself
+class ArtworkScreen extends StatefulWidget {
   final Artwork artwork;
 
   const ArtworkScreen({super.key, required this.artwork});
 
   @override
+  State<ArtworkScreen> createState() => _ArtworkScreenState();
+}
+
+class _ArtworkScreenState extends State<ArtworkScreen>
+    with SingleTickerProviderStateMixin {
+  // one slow loop for the floating motion
+  late final AnimationController _float = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 7),
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // respect the system reduce motion setting
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _float.stop();
+    } else if (!_float.isAnimating) {
+      _float.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _float.dispose();
+    super.dispose();
+  }
+
+  /// the api color as a flutter color, white when the artwork has none
+  Color _tint() {
+    final c = widget.artwork.color;
+    if (c == null) return Colors.white;
+    return HSLColor.fromAHSL(1, c.h.toDouble(), c.s / 100, c.l / 100)
+        .toColor();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final artwork = widget.artwork;
     final textTheme = Theme.of(context).textTheme;
-    final height = MediaQuery.sizeOf(context).height;
+    final maxPanelHeight = MediaQuery.sizeOf(context).height * 0.4;
+    final buttonStyle = IconButton.styleFrom(
+      backgroundColor: Colors.white.withValues(alpha: 0.85),
+    );
 
     return Scaffold(
-      appBar: AppBar(
-        backgroundColor: Colors.white,
-        scrolledUnderElevation: 0,
-      ),
-      // a list so large text sizes scroll instead of overflowing
-      body: ListView(
-        padding: const EdgeInsets.all(24),
+      body: Stack(
         children: [
-          SizedBox(
-            height: height * 0.5,
-            child: Hero(
-              tag: 'artwork-${artwork.id}',
-              child: Image.network(artwork.imageUrl(), fit: BoxFit.contain),
+          // blurred copy fills the screen, scaled up so the edges stay soft
+          Positioned.fill(
+            child: ExcludeSemantics(
+              child: ClipRect(
+                child: Transform.scale(
+                  scale: 1.3,
+                  child: ImageFiltered(
+                    imageFilter: ui.ImageFilter.blur(sigmaX: 40, sigmaY: 40),
+                    child: Image.network(
+                      artwork.imageUrl(width: 400),
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                    ),
+                  ),
+                ),
+              ),
             ),
           ),
-          const SizedBox(height: 24),
-          Text(
-            artwork.title,
-            style: textTheme.headlineSmall?.copyWith(
-              fontWeight: FontWeight.w300,
-            ),
+          // white wash keeps it airy, the tint adds the artwork's color
+          Positioned.fill(
+            child: ColoredBox(color: Colors.white.withValues(alpha: 0.45)),
           ),
-          const SizedBox(height: 8),
-          Text(
-            '${artwork.artist}\n${artwork.date}',
-            style: textTheme.bodyLarge?.copyWith(color: Colors.grey.shade700),
+          Positioned.fill(
+            child: ColoredBox(color: _tint().withValues(alpha: 0.2)),
+          ),
+          SafeArea(
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      IconButton(
+                        tooltip: 'Back',
+                        style: buttonStyle,
+                        icon: const Icon(Icons.arrow_back),
+                        onPressed: () => Navigator.of(context).pop(),
+                      ),
+                      Selector<GalleryVM, bool>(
+                        selector: (_, vm) => vm.isSaved(artwork.id),
+                        builder: (context, saved, _) => IconButton(
+                          tooltip: saved ? 'Remove from saved' : 'Save',
+                          style: buttonStyle,
+                          icon: Icon(
+                            saved ? Icons.favorite : Icons.favorite_border,
+                            color: saved ? Colors.redAccent : null,
+                          ),
+                          onPressed: () {
+                            HapticFeedback.mediumImpact();
+                            context.read<GalleryVM>().toggleSaved(artwork);
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 24,
+                      vertical: 8,
+                    ),
+                    child: Semantics(
+                      image: true,
+                      label: 'Image of ${artwork.title}',
+                      excludeSemantics: true,
+                      child: AnimatedBuilder(
+                        animation: _float,
+                        builder: (_, child) => Transform.translate(
+                          offset: Offset(
+                            0,
+                            math.sin(2 * math.pi * _float.value) * 6,
+                          ),
+                          child: child,
+                        ),
+                        child: Hero(
+                          tag: 'artwork-${artwork.id}',
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              // already loaded on the wall, so it shows right away
+                              Image.network(
+                                artwork.imageUrl(width: 400),
+                                fit: BoxFit.contain,
+                                errorBuilder: (_, _, _) => const Icon(
+                                  Icons.image_not_supported,
+                                  size: 48,
+                                ),
+                              ),
+                              // sharp version fades in over it when it arrives
+                              Image.network(
+                                artwork.imageUrl(),
+                                fit: BoxFit.contain,
+                                frameBuilder: (_, child, frame, _) =>
+                                    AnimatedOpacity(
+                                  opacity: frame == null ? 0 : 1,
+                                  duration: const Duration(milliseconds: 400),
+                                  curve: Curves.easeOut,
+                                  child: child,
+                                ),
+                                errorBuilder: (_, _, _) =>
+                                    const SizedBox.shrink(),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxHeight: maxPanelHeight),
+                  child: Container(
+                    width: double.infinity,
+                    margin: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.85),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    // scrolls instead of overflowing at large text sizes
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.all(20),
+                      child: MergeSemantics(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              artwork.title,
+                              style: textTheme.titleLarge?.copyWith(
+                                fontWeight: FontWeight.w300,
+                                color: Colors.black87,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              artwork.artist,
+                              style: textTheme.bodyLarge?.copyWith(
+                                color: Colors.grey.shade800,
+                              ),
+                            ),
+                            if (artwork.date.isNotEmpty)
+                              Text(
+                                artwork.date,
+                                style: textTheme.bodyMedium?.copyWith(
+                                  color: Colors.grey.shade800,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ],
       ),
