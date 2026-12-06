@@ -53,13 +53,19 @@ class Room {
   final String id;
   final String title;
   final String query;
+  final int hue;
 
-  const Room({required this.id, required this.title, required this.query});
+  const Room({
+    required this.id,
+    required this.title,
+    required this.query,
+    required this.hue,
+  });
 }
 
 /// placeholder queries
 const List<Room> defaultRooms = [
-  Room(id: 'impressionism', title: 'Impressionism', query: 'impressionism'),
-  Room(id: 'japanese', title: 'Japanese Prints', query: 'japanese woodblock print'),
-  Room(id: 'abstract', title: 'Modern Abstract', query: 'abstract'),
+  Room(id: 'impressionism', title: 'Impressionism', query: 'impressionism', hue: 205),
+  Room(id: 'japanese', title: 'Japanese Prints', query: 'japanese woodblock print', hue: 350),
+  Room(id: 'abstract', title: 'Modern Abstract', query: 'abstract', hue: 45),
 ];

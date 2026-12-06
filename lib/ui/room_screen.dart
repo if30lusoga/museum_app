@@ -4,58 +4,22 @@ import 'package:provider/provider.dart';
 import '../models.dart';
 import '../viewmodels/gallery_vm.dart';
 
-/// placeholder for set up
-class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key});
+/// Placeholder room: still the plain list from Checkpoint 1.
+/// Replaced by the draggable wall in the next checkpoint.
+class RoomScreen extends StatelessWidget {
+  final Room room;
 
-  @override
-  State<HomeScreen> createState() => _HomeScreenState();
-}
-
-class _HomeScreenState extends State<HomeScreen> {
-  @override
-  void initState() {
-    super.initState();
-    // Runs once, after the first frame.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      context.read<GalleryVM>().loadRoom(defaultRooms.first);
-    });
-  }
+  const RoomScreen({super.key, required this.room});
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Museum')),
-      body: const Column(
-        children: [
-          _RoomPicker(),
-          Expanded(child: _ArtworkList()),
-        ],
+      appBar: AppBar(
+        title: Text(room.title),
+        backgroundColor: Colors.white,
+        scrolledUnderElevation: 0,
       ),
-    );
-  }
-}
-
-class _RoomPicker extends StatelessWidget {
-  const _RoomPicker();
-
-  @override
-  Widget build(BuildContext context) {
-    final selected = context.select<GalleryVM, Room?>((vm) => vm.room);
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      child: Wrap(
-        spacing: 8,
-        children: [
-          for (final r in defaultRooms)
-            ChoiceChip(
-              label: Text(r.title),
-              selected: selected?.id == r.id,
-              onSelected: (_) => context.read<GalleryVM>().loadRoom(r),
-            ),
-        ],
-      ),
+      body: const _ArtworkList(),
     );
   }
 }
@@ -99,12 +63,19 @@ class _ArtworkList extends StatelessWidget {
               width: 56,
               height: 56,
               fit: BoxFit.cover,
-              errorBuilder: (_, _, _) =>
-                  const SizedBox(width: 56, height: 56, child: Icon(Icons.image_not_supported)),
+              errorBuilder: (_, _, _) => const SizedBox(
+                width: 56,
+                height: 56,
+                child: Icon(Icons.image_not_supported),
+              ),
             ),
           ),
           title: Text(a.title, maxLines: 2, overflow: TextOverflow.ellipsis),
-          subtitle: Text('${a.artist} · ${a.date}', maxLines: 2, overflow: TextOverflow.ellipsis),
+          subtitle: Text(
+            '${a.artist} · ${a.date}',
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+          ),
         );
       },
     );

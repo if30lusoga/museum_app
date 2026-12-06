@@ -3,7 +3,7 @@ import 'package:http/http.dart' as http;
 import 'package:provider/provider.dart';
 
 import 'services/artic_service.dart';
-import 'ui/home_screen.dart';
+import 'ui/hub_screen.dart';
 import 'viewmodels/gallery_vm.dart';
 
 class App extends StatelessWidget {
@@ -33,7 +33,7 @@ class App extends StatelessWidget {
           colorSchemeSeed: Colors.blueGrey,
           scaffoldBackgroundColor: Colors.white,
         ),
-        home: const HomeScreen(),
+        home: const HubScreen(),
       ),
     );
   }
