@@ -10,7 +10,7 @@ List<Artwork> parseArtworks(String body) {
   return data
       .where((j) => j['image_id'] != null)
       .map(Artwork.fromJson)
-      .toList();
+      .toList(); 
 }
 
 /// small client for the AIC public API
