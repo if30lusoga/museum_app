@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../models.dart';
 import '../viewmodels/gallery_vm.dart';
 import 'artwork_screen.dart';
+import 'status_views.dart';
 
 // tile shapes cycle so the wall feels hand hung, not like a grid
 const List<Size> _tileSizes = [
@@ -45,18 +46,19 @@ class _RoomBody extends StatelessWidget {
     final vm = context.watch<GalleryVM>();
 
     if (vm.busy) {
-      return const Center(child: CircularProgressIndicator());
+      return const LoadingView();
     }
     if (vm.error != null) {
-      return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(vm.error!, textAlign: TextAlign.center),
-            const SizedBox(height: 8),
-            FilledButton(onPressed: vm.retry, child: const Text('Retry')),
-          ],
-        ),
+      return MessageView(
+        icon: Icons.wifi_off,
+        message: vm.error!,
+        action: FilledButton(onPressed: vm.retry, child: const Text('Retry')),
+      );
+    }
+    if (vm.isEmpty) {
+      return const MessageView(
+        icon: Icons.image_search,
+        message: 'No artworks found in this room.',
       );
     }
     if (vm.isEmpty) {

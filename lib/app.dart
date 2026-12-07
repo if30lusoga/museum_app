@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import 'services/artic_service.dart';
 import 'ui/hub_screen.dart';
 import 'viewmodels/gallery_vm.dart';
+import 'theme.dart';
 
 class App extends StatelessWidget {
   const App({super.key});
@@ -27,12 +28,7 @@ class App extends StatelessWidget {
       child: MaterialApp(
         title: 'Museum',
         debugShowCheckedModeBanner: false,
-        // placeholder theme for now
-        theme: ThemeData(
-          useMaterial3: true,
-          colorSchemeSeed: Colors.blueGrey,
-          scaffoldBackgroundColor: Colors.white,
-        ),
+        theme: buildTheme(),
         home: const HubScreen(),
       ),
     );
