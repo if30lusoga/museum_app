@@ -25,9 +25,28 @@ class _ArtworkScreenState extends State<ArtworkScreen>
     duration: const Duration(seconds: 7),
   );
 
+  // width / height of the artwork, so the shadow hugs the picture
+  double? _aspect;
+  ImageStream? _stream;
+  late final ImageStreamListener _listener = ImageStreamListener(_onImage);
+
+  void _onImage(ImageInfo info, bool synchronousCall) {
+    _aspect = info.image.width / info.image.height;
+    // a cached image arrives during build, so only rebuild when it is late
+    if (!synchronousCall && mounted) setState(() {});
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+
+    // the wall already loaded this thumbnail, so this is usually instant
+    if (_stream == null) {
+      _stream = NetworkImage(widget.artwork.imageUrl(width: 400))
+          .resolve(createLocalImageConfiguration(context));
+      _stream!.addListener(_listener);
+    }
+
     // respect the system reduce motion setting
     if (MediaQuery.disableAnimationsOf(context)) {
       _float.stop();
@@ -38,6 +57,7 @@ class _ArtworkScreenState extends State<ArtworkScreen>
 
   @override
   void dispose() {
+    _stream?.removeListener(_listener);
     _float.dispose();
     super.dispose();
   }
@@ -138,35 +158,52 @@ class _ArtworkScreenState extends State<ArtworkScreen>
                           ),
                           child: child,
                         ),
-                        child: Hero(
-                          tag: 'artwork-${artwork.id}',
-                          child: Stack(
-                            fit: StackFit.expand,
-                            children: [
-                              // already loaded on the wall, so it shows right away
-                              Image.network(
-                                artwork.imageUrl(width: 400),
-                                fit: BoxFit.contain,
-                                errorBuilder: (_, _, _) => const Icon(
-                                  Icons.image_not_supported,
-                                  size: 48,
+                        child: Center(
+                          child: AspectRatio(
+                            aspectRatio: _aspect ?? 1.0,
+                            child: Hero(
+                              tag: 'artwork-${artwork.id}',
+                              child: DecoratedBox(
+                                // soft shadow so the piece looks lifted off the wall
+                                decoration: BoxDecoration(
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: Colors.black.withValues(alpha: 0.3),
+                                      blurRadius: 40,
+                                      offset: const Offset(0, 24),
+                                    ),
+                                  ],
+                                ),
+                                child: Stack(
+                                  fit: StackFit.expand,
+                                  children: [
+                                    // already loaded on the wall, so it shows right away
+                                    Image.network(
+                                      artwork.imageUrl(width: 400),
+                                      fit: BoxFit.contain,
+                                      errorBuilder: (_, _, _) => const Icon(
+                                        Icons.image_not_supported,
+                                        size: 48,
+                                      ),
+                                    ),
+                                    // sharp version fades in over it when it arrives
+                                    Image.network(
+                                      artwork.imageUrl(),
+                                      fit: BoxFit.contain,
+                                      frameBuilder: (_, child, frame, _) =>
+                                          AnimatedOpacity(
+                                        opacity: frame == null ? 0 : 1,
+                                        duration: const Duration(milliseconds: 400),
+                                        curve: Curves.easeOut,
+                                        child: child,
+                                      ),
+                                      errorBuilder: (_, _, _) =>
+                                          const SizedBox.shrink(),
+                                    ),
+                                  ],
                                 ),
                               ),
-                              // sharp version fades in over it when it arrives
-                              Image.network(
-                                artwork.imageUrl(),
-                                fit: BoxFit.contain,
-                                frameBuilder: (_, child, frame, _) =>
-                                    AnimatedOpacity(
-                                  opacity: frame == null ? 0 : 1,
-                                  duration: const Duration(milliseconds: 400),
-                                  curve: Curves.easeOut,
-                                  child: child,
-                                ),
-                                errorBuilder: (_, _, _) =>
-                                    const SizedBox.shrink(),
-                              ),
-                            ],
+                            ),
                           ),
                         ),
                       ),

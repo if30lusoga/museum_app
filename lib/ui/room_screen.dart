@@ -77,12 +77,30 @@ class _Wall extends StatefulWidget {
   State<_Wall> createState() => _WallState();
 }
 
-class _WallState extends State<_Wall> {
+class _WallState extends State<_Wall> with SingleTickerProviderStateMixin {
   final TransformationController _controller = TransformationController();
   bool _centered = false;
 
+  // one slow loop moves every tile a few pixels, each on its own phase
+  late final AnimationController _float = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 9),
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // respect the system reduce motion setting
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _float.stop();
+    } else if (!_float.isAnimating) {
+      _float.repeat();
+    }
+  }
+
   @override
   void dispose() {
+    _float.dispose();
     _controller.dispose();
     super.dispose();
   }
@@ -140,7 +158,20 @@ class _WallState extends State<_Wall> {
     return Positioned(
       left: col * _cellW + (_cellW - size.width) / 2,
       top: row * _cellH + stagger + (_cellH - size.height) / 2,
-      child: _Tile(artwork: widget.artworks[i], size: size),
+      // only the transform changes each frame, the tile is painted once
+      child: AnimatedBuilder(
+        animation: _float,
+        builder: (_, child) => Transform.translate(
+          offset: Offset(
+            0,
+            math.sin(2 * math.pi * (_float.value + i * 0.137)) * 4,
+          ),
+          child: child,
+        ),
+        child: RepaintBoundary(
+          child: _Tile(artwork: widget.artworks[i], size: size),
+        ),
+      ),
     );
   }
 }
@@ -156,7 +187,7 @@ class _Tile extends StatelessWidget {
     void open() {
       final reduceMotion = MediaQuery.disableAnimationsOf(context);
 
-      // fade only so the hero carries the zoom and nothing slides in
+      // fade only, so the hero carries the zoom and nothing slides in
       Navigator.of(context).push(
         PageRouteBuilder<void>(
           transitionDuration:
@@ -199,24 +230,37 @@ class _Tile extends StatelessWidget {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
+                  // shadow lives inside the hero so it leaves with the picture
                   Hero(
                     tag: 'artwork-${artwork.id}',
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(6),
-                      child: ColoredBox(
-                        color: const Color(0xFFF2F2F2),
-                        child: Image.network(
-                          artwork.imageUrl(width: 400),
-                          fit: BoxFit.cover,
-                          // fades in so images do not pop
-                          frameBuilder: (_, child, frame, _) => AnimatedOpacity(
-                            opacity: frame == null ? 0 : 1,
-                            duration: const Duration(milliseconds: 400),
-                            curve: Curves.easeOut,
-                            child: child,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(6),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.18),
+                            blurRadius: 24,
+                            offset: const Offset(0, 12),
                           ),
-                          errorBuilder: (_, _, _) =>
-                              const Icon(Icons.image_not_supported),
+                        ],
+                      ),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(6),
+                        child: ColoredBox(
+                          color: const Color(0xFFF2F2F2),
+                          child: Image.network(
+                            artwork.imageUrl(width: 400),
+                            fit: BoxFit.cover,
+                            // fades in so images do not pop
+                            frameBuilder: (_, child, frame, _) => AnimatedOpacity(
+                              opacity: frame == null ? 0 : 1,
+                              duration: const Duration(milliseconds: 400),
+                              curve: Curves.easeOut,
+                              child: child,
+                            ),
+                            errorBuilder: (_, _, _) =>
+                                const Icon(Icons.image_not_supported),
+                          ),
                         ),
                       ),
                     ),
