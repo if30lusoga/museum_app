@@ -21,6 +21,7 @@ class ArticService {
   ArticService(this._client);
 
   Future<List<Artwork>> searchArtworks(String query, {int limit = 24}) async {
+    //await Future<void>.delayed(const Duration(seconds: 4)); loading state demo 
     final uri = Uri.https(_host, '/api/v1/artworks/search', {
       'q': query,
       'limit': '$limit',

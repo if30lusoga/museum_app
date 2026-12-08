@@ -48,6 +48,7 @@ class GalleryVM extends ChangeNotifier {
       final result = await _service.searchArtworks(room.query);
       if (requestId != _requestId) return;
       _artworks = List.unmodifiable(result);
+      //_artworks = const [];
     } catch (e) {
       if (requestId != _requestId) return;
       debugPrint('loadRoom error: $e');

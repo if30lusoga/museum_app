@@ -28,6 +28,7 @@ class App extends StatelessWidget {
       child: MaterialApp(
         title: 'Museum',
         debugShowCheckedModeBanner: false,
+        //showSemanticsDebugger: true,
         theme: buildTheme(),
         home: const HubScreen(),
       ),
